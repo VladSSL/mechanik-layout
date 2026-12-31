@@ -24,13 +24,14 @@ test('Общая версия использует строгую схему JSO
  const p=structuredClone(initial);p.items[4].removed=true;
  assert.match(changes(p,v(1,1)),/убрано — 1/)
 });
-test('Код находится только в теле POST, отказы не считаются успешной записью',async t=>{
+test('Запись передаёт только проект и номер версии без учётных данных',async t=>{
  const original=global.fetch;t.after(()=>{global.fetch=original});
+ const project=JSON.parse(toJSON(initial));
  global.fetch=async(url,init)=>{
   assert.equal(init.credentials,'omit');assert.equal(init.redirect,'error');assert.equal(init.cache,'no-store');
-  assert.equal(init.method,'POST');assert.equal(url.includes('sample-code'),false);
-  assert.equal(JSON.parse(init.body).code,'sample-code');
-  return new Response('{}',{status:403})
+  assert.equal(init.method,'POST');
+  assert.deepEqual(JSON.parse(init.body),{project,revision:1});
+  return Response.json({revision:2,project,savedAt:new Date().toISOString()})
  };
- assert.equal((await exchange({code:'sample-code'})).error,'code')
+ assert.equal((await exchange({project,revision:1})).value.revision,2)
 });

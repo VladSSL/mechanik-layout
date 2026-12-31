@@ -21,7 +21,7 @@ let project=clone(initial),storeKey='mechanik-layout-1:'+location.pathname,lastS
 let previousFocus=null;
 const common=activePage(location,$('start').textContent.trim());
 let base=common?cached():null,newest=null,online=false,checking=false,saving=false,localOK=true;
-let draftId=common?currentKey():null,sessionCode='',firstRead=true,checkedAt=0;
+let draftId=common?currentKey():null,firstRead=true,checkedAt=0;
 let retryLater=0,requestId=0,hiddenNotice='',otherDraft=false;
 for(const t of document.querySelectorAll('[data-i]')){
  t.innerHTML=icon(t.dataset.i);
@@ -64,7 +64,7 @@ window.addEventListener('resize',()=>menu.hidden=true);
 function status(ok){
  $('autosave').classList.toggle('bad',!ok);
  $('saved').textContent=ok?'Сохранено в браузере':conflict?'Изменено в другой вкладке':'Сохраните в файл';
- $('autosave').title=ok?'Черновик на этом устройстве. Для передачи нажмите «Сохранить».':'Сохраните проект в файл JSON';
+ $('autosave').title=ok?'Черновик на этом устройстве. Для передачи скачайте JSON через меню рядом с кнопкой сохранения.':'Сохраните проект в файл JSON';
  $('autosave').firstElementChild.innerHTML=icon(ok?'cloud':'warning')
 }
 function read(){
@@ -355,9 +355,9 @@ function share(){
   para('Передавайте ссылку тем, кому доверяете. Чтобы получить изменения инженера, попросите его прислать новую ссылку или файл JSON.')
  }catch(e){toast(e.message,5500)}
 }
-$('save').onclick=()=>popup($('save'),()=>{
+$('fileMenu').onclick=()=>popup($('fileMenu'),()=>{
  if(common){
-  option(menu,'Сохранить для всех',publishBox,'cloud',newest?'Сначала проверьте свежую версию':'Обновить сайт по прежней ссылке','publishOption');
+
   option(menu,'Общая версия',summaryBox,'eye',versionLabel(newest||base));
   option(menu,'Мои черновики',draftBox,'edit');
   option(menu,'Постоянная ссылка',share,'link');
@@ -399,7 +399,7 @@ $('help').onclick=()=>{
  ['План. ','Приблизьте предмет до появления круглых ручек. Тяните угол выделенной рамки для изменения габаритов. Утолщённая кромка — передняя сторона габарита модели. Линейка измеряет расстояние между двумя точками на полу.'],
  ['Размеры. ','Все размеры в миллиметрах. X и Y задают центр габарита. Ноль в левом углу у входа. X идёт вдоль стены с воротами, Y к окнам. Угол отсчитывается против часовой стрелки.'],
  ['Клавиши. ','Стрелки сдвигают на шаг, Alt убирает привязку, R поворачивает, Delete убирает в «Удалённые». Там нажмите на нужный предмет для возврата. Ctrl+Z отменяет, Ctrl+Y повторяет.'],
- common?['Общая версия. ','Выберите «Сохранить» → «Сохранить для всех» или нажмите Ctrl+S. Код нужен только для записи. После подтверждения все поля проекта видны по основной ссылке. Пока вы работаете, редактор сохраняет местный черновик. Найдите его через «Сохранить» → «Мои черновики».']:['Копия проекта. ','Правки в этом файле или старой ссылке сохраняются локально. Для переноса скачайте JSON и откройте его на основном сайте.'],
+ common?['Общая версия. ','Нажмите «Сохранить» или Ctrl+S. Все поля проекта, включая заметки, станут видны каждому по ссылке. До этого местный черновик видите только вы. Открыть его можно в меню рядом с «Сохранить».']:['Копия проекта. ','Правки в этом файле или старой ссылке сохраняются локально. Для переноса скачайте JSON и откройте его на основном сайте.'],
  ['Точность. ','Ориентировочная схема по видео. Габариты, высоты и расположение необходимо сверить на месте. Проверка учитывает только контуры на полу.']]){
   const p=make('p');p.append(make('b','',head),s);content.append(p)
  }
@@ -537,7 +537,7 @@ function summaryBox(){
  else para('По постоянной ссылке открывается последняя общая расстановка. Эта вкладка проверяет обновления каждые 30 секунд.');
  peekChanges(current);
  if(isEdited()){
-  if(!newest)option(content,'Сохранить для всех',publishBox,'cloud');
+  if(!newest)option(content,'Сохранить для всех',()=>{dialog.close();publishBox()},'cloud');
   option(content,'Открыть общую версию',()=>{
    dialog.close();setShared(current,true);hiddenNotice='';
    if(localOK)toast('Общая версия открыта. Ваш вариант доступен в «Моих черновиках».');
@@ -546,7 +546,6 @@ function summaryBox(){
  option(content,'Проверить обновления',()=>{dialog.close();hiddenNotice='';pull(true)},'reset');
  option(content,'Мои черновики',draftBox,'edit');
  if(isEdited())option(content,'Скачать мой вариант · JSON',()=>doDownload('json'),'download');
- if(sessionCode)option(content,'Забыть код записи',()=>{sessionCode='';dialog.close();toast('Код удалён из памяти вкладки')},'lock','','forget')
 }
 function draftBox(){
  modal('Мои черновики');const all=drafts(base.text);
@@ -576,67 +575,39 @@ function draftBox(){
  }
  if(isEdited())option(content,'Вернуться к общей версии',summaryBox,'cloud')
 }
-function publishBox(){
+$('save').onclick=common?publishBox:()=>doDownload('json');
+if(!common)$('save').title='Скачать проект JSON';
+async function publishBox(){
  if(saving||moving)return;
+ menu.hidden=true;
  if(newest){summaryBox();return}
- if(firstRead){
-  modal('Подключение к сайту');para('Загружаем общую версию. Через несколько секунд повторите сохранение.');return
+ if(firstRead){toast('Загружаем общую версию. Повторите сохранение через несколько секунд.');return}
+ if(!isEdited()){
+  if(online)toast('Изменений нет · '+versionLabel(base));
+  else await pull(true);
+  return
  }
- if(!isEdited()&&online){
-  modal('Все изменения уже на сайте');para(versionLabel(base)+'. Вы видите сохранённую расстановку.');
-  option(content,'Проверить обновления',()=>{dialog.close();pull(true)},'reset');
-  option(content,'Постоянная ссылка',share,'link');return
- }
- modal('Сохранить для всех');
- content.append(make('p','infoBox',versionLabel(base)+(isEdited()?' · '+changes(project,base):'')));
- peekChanges(base);
- content.append(make('p','warnBox','Всем по ссылке будут видны расстановка, размеры, заметки и список удалённых предметов.'));
- if(problems.size)para('Предметы с предупреждениями — '+problems.size+'. Проверьте их с помощью кнопки под списком оборудования.');
- const label=make('label','codeLabel','Код записи'),field=make('input');
- field.id='writeCode';field.type='password';field.autocomplete='off';field.spellcheck=false;field.maxLength=60;
- field.placeholder='Введите код';label.append(field);content.append(label);
- const remember=make('label','remember');const box=make('input');box.type='checkbox';box.checked=true;
- remember.append(box,'Запомнить до перезагрузки вкладки');content.append(remember);
- if(sessionCode){label.hidden=true;remember.hidden=true;para('Код записи действует в этой вкладке.')}
- const error=make('p','alert');error.hidden=true;error.setAttribute('role','alert');content.append(error);
- const fail=msg=>{error.textContent=msg;error.hidden=false};
  const sent=toJSON(project),revision=base.revision;
- const submit=option(content,'Сохранить для всех',async()=>{
-  if(saving)return;
-  const auth=sessionCode||field.value.trim();
-  if(!auth){fail('Введите код записи.');field.focus();return}
-  if(newest||revision!==base.revision||sent!==toJSON(project)){summaryBox();return}
-  saving=true;checking=false;requestId++;clearTimeout(retryLater);syncStatus();
-  const rememberCode=box.checked;field.disabled=true;$('exit').disabled=true;submit.disabled=true;submit.textContent='Сохраняю…';error.hidden=true;
-  try{
-   const ans=await exchange({revision,code:auth,project:JSON.parse(sent)});
-   if(ans.error==='code'){
-    sessionCode='';label.hidden=false;remember.hidden=false;field.value='';
-    fail('Неверный код записи. Расстановка на сайте не изменилась.');return
-   }
-   if(ans.error){fail('Сервер не принял данные проекта. Сохраните резервную копию JSON.');return}
-   const r=ans.value;
-   cache(r);online=true;firstRead=false;checkedAt=Date.now();
-   if(ans.conflict&&r.text!==sent){newest=r;hiddenNotice='';summaryBox();return}
-   if(r.text!==sent||r.revision<base.revision)throw Error('save');
-   sessionCode=rememberCode?auth:'';base=r;newest=null;
-   localOK=saveDraft(draftId,toJSON(project),base);
-   otherDraft=drafts(base.text).length>0;hiddenNotice='stored';
-   field.value='';dialog.close();toast('Сохранено для всех · '+versionLabel(r),4800);
-  }catch{
-   online=false;fail('Сохранение не подтверждено. Проверьте связь и повторите попытку. Местные правки остались в редакторе.')
-  }finally{
-   saving=false;field.disabled=false;$('exit').disabled=false;submit.disabled=false;submit.textContent='Сохранить для всех';syncStatus();
-   if(!sessionCode&&dialog.open&&field.isConnected)field.focus()
-  }
- },'cloud','','primary');submit.id='publishNow';
- field.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();submit.click()}};
- if(!sessionCode)field.focus();else submit.focus()
+ saving=true;checking=false;requestId++;clearTimeout(retryLater);syncStatus();
+ $('save').disabled=true;$('save').querySelector('span').textContent='Сохраняю…';
+ try{
+  const ans=await exchange({revision,project:JSON.parse(sent)});
+  if(ans.error){toast('Сервер не принял данные. Черновик сохранён в браузере. Проверьте поля проекта.',5400);return}
+  const r=ans.value;
+  cache(r);online=true;firstRead=false;checkedAt=Date.now();
+  if(ans.conflict&&r.text!==sent){newest=r;hiddenNotice='';if(!dialog.open&&!view.busy())summaryBox();return}
+  if(r.text!==sent||r.revision<base.revision)throw Error('save');
+  base=r;newest=null;
+  localOK=saveDraft(draftId,toJSON(project),base);
+  otherDraft=drafts(base.text).length>0;hiddenNotice='stored';
+  toast('Сохранено для всех · '+versionLabel(r)+(isEdited()?' · Последние изменения ещё в черновике':''),4800)
+ }catch{
+  online=false;toast('Сохранение не подтверждено. Проверьте связь и повторите попытку.',5800)
+ }finally{
+  saving=false;$('save').disabled=false;$('save').querySelector('span').textContent='Сохранить';syncStatus()
+ }
 }
 if(common){
- dialog.oncancel=e=>{if(saving)e.preventDefault()};
- const clickOutside=dialog.onclick;dialog.onclick=e=>{if(!saving)clickOutside(e)};
- dialog.addEventListener('close',()=>{const field=$('writeCode');if(field)field.value=''});
  const adapt=()=>document.documentElement.style.setProperty('--drawerTop',panel.getBoundingClientRect().top+'px');
  new ResizeObserver(adapt).observe(panel);adapt();
  $('autosave').onclick=summaryBox;

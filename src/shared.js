@@ -1,7 +1,7 @@
 import initial from './initial.json' with {type:'json'};
 import {toJSON,fromJSON} from './io.js';
 
-// Public reads. The write code is supplied by the editor only at save time.
+// Public collaboration. The server rejects updates from stale revisions.
 export const canonical='https://vladssl.github.io/mechanik-layout/';
 const service='https://mechanik-layout-sync.mechanic-tea-7150.chatgpt.site/api/layout';
 const ns='mechanik-layout:shared:1:';
@@ -27,7 +27,6 @@ export async function exchange(post) {
    redirect:'error',referrerPolicy:'no-referrer',signal:controller.signal,
    ...(post?{headers:{'Content-Type':'text/plain;charset=UTF-8'},body:JSON.stringify(post)}:{})
   });
-  if(response.status===403&&post)return {error:'code'};
   if(response.status===422&&post)return {error:'invalid'};
   if(response.status!==200&&response.status!==409)throw Error('Ошибка связи с сервером');
   const value=unpack(await response.json());
