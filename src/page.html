@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer"><meta name="theme-color" content="#ffffff">
+<title>Механик · Расстановка оборудования</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%232156ef'/%3E%3Cpath d='M4 24V7l12 8L28 7v17h-5V16l-7 5-7-5v8z' fill='white'/%3E%3C/svg%3E">
+<style>/*STYLES*/</style>
+</head>
+<body>
+<header>
+ <div class="brand"><svg class="logo" viewBox="0 0 39 36" aria-hidden="true"><path fill="#2156ef" d="M1 32V9l7-4 11.5 7L31 5l7 4v23l-7-4.2V14l-11.5 7L8 14v13.8z"/><path fill="#143ba9" d="M11 19l8.5 5.2L28 19v8l-8.5 5L11 27z"/></svg><b>МЕХАНИК</b></div>
+ <i></i>
+ <button id="rename" title="Название проекта"><span id="projectName">Производство · 1 этаж</span><em data-i="pencil"></em></button>
+ <div id="autosave" class="saveState"><em data-i="cloud"></em><span id="saved">Автосохранение</span></div>
+ <div class="grow"></div>
+ <div class="history"><button id="undo" title="Отменить (Ctrl+Z)" data-i="undo"></button><button id="redo" title="Повторить (Ctrl+Y)" data-i="redo"></button></div>
+ <button id="help" title="Как работать в редакторе" data-i="help"></button>
+ <i></i>
+ <input id="file" type="file" accept=".json,application/json" hidden>
+ <button id="open" title="Открыть проект JSON"><em data-i="folder"></em><span>Открыть</span></button>
+ <button id="save" class="primary" title="Сохранить и передать проект"><em data-i="save"></em><span>Сохранить</span><em data-i="down"></em></button>
+</header>
+<section id="work">
+ <aside id="sidebar">
+  <div id="catalog">
+   <div class="pad">
+    <div class="heading"><h2>Оборудование</h2><button data-i="panel" title="Свернуть список" class="hideSide"></button></div>
+    <div class="tabs"><button id="live">В цехе <b id="liveCount"></b></button><button id="removed">Удалённые <b id="trashCount"></b></button></div>
+    <label class="search"><em data-i="search"></em><input type="search" id="search" placeholder="Номер или название" aria-label="Поиск оборудования"></label>
+   </div>
+   <div id="list"></div>
+   <button id="verifiedFilter" title="Показать только непроверенные"><em data-i="check"></em><span id="progress"></span><div class="meter"><div id="bar"></div></div></button>
+  </div>
+  <div id="detail" hidden>
+   <div class="backrow"><button id="back"><em data-i="left"></em>К списку</button><div class="grow"></div><button id="locate" data-i="focus" title="Приблизить к объекту"></button><button class="hideSide" data-i="panel" title="Скрыть свойства"></button></div>
+   <div class="scroll">
+    <div class="overview"><img id="thumb" alt=""><div><small id="num"></small><h2 id="name"></h2></div></div>
+    <div id="danger" hidden></div>
+    <label class="lbl">Название<input id="label" maxlength="64"></label>
+    <fieldset id="geo">
+     <h3>Габариты <span>мм</span></h3>
+     <div class="fields"><label>Ширина<input id="w" type="number" min="1" max="51000"></label><label>Глубина<input id="d" type="number" min="1" max="51000"></label><label>Высота<input id="h" type="number" min="1" max="12000"></label></div>
+     <h3>Центр на плане <span>мм</span></h3>
+     <div class="fields"><label>X <input id="x" type="number" min="0" max="51000"></label><label>Y <input id="y" type="number" min="0" max="13000"></label></div>
+     <div class="angle"><label>Угол, °<input id="a" type="number" step="1"></label><button id="ccw" title="Против часовой стрелки"><em data-i="ccw"></em>90°</button><button id="cw" title="По часовой стрелке (R)"><em data-i="cw"></em>90°</button></div>
+    </fieldset>
+    <p id="gap"></p>
+    <label class="toggle"><input id="locked" type="checkbox"><em data-i="lock"></em>Закрепить на месте</label>
+    <label class="toggle"><input id="verified" type="checkbox"><em data-i="check"></em>Проверено инженером</label>
+    <label class="lbl">Заметка<textarea id="note" maxlength="500" rows="2" placeholder="Что уточнить при обмере"></textarea></label>
+    <button id="resetOne" class="wide"><em data-i="reset"></em>Исходные размеры и место</button>
+   </div>
+   <div id="footDetail"><button class="wide" id="remove"><em data-i="trash"></em>Убрать из цеха</button></div>
+  </div>
+ </aside>
+ <main id="stage">
+  <canvas id="gl"></canvas>
+  <canvas id="overlay" tabindex="0" aria-label="Схема производства. Выберите станок на схеме или в списке."></canvas>
+  <div id="loading"><span></span>Загружаю модель цеха…</div>
+  <div class="corner lefttop">
+    <button id="expand" class="box" data-i="panel" title="Оборудование и свойства"></button>
+    <div class="box mode">
+      <button id="three" class="active" title="Объёмная модель"><em data-i="cube"></em>3D</button>
+      <button id="plan" title="План сверху"><em data-i="plan"></em>План</button>
+    </div>
+    <button class="box" id="view"><span>Весь цех</span><em data-i="down"></em></button>
+  </div>
+  <div class="corner righttop box">
+    <button id="ids" data-i="hash" title="Номера оборудования" aria-pressed="true"></button>
+    <button id="grid" data-i="grid" title="Метровая сетка" aria-pressed="false"></button>
+    <button id="walls" data-i="wall" title="Отображение стен"></button>
+    <i></i><button id="fullscreen" data-i="full" title="На весь экран"></button>
+  </div>
+  <div class="corner tools box">
+    <button id="pointer" data-i="arrow" title="Выбор и перемещение (V)" class="active"></button>
+    <button id="hand" data-i="hand" title="Панорама (H)"></button>
+    <button id="measure" data-i="ruler" title="Измерить на полу (M)"></button>
+    <i></i>
+    <button id="magnet" data-i="magnet" aria-pressed="true" title="Привязка к шагу"></button>
+    <button id="step" title="Шаг перемещения"><span>100 мм</span><em data-i="down"></em></button>
+  </div>
+  <div class="corner zoom box">
+    <button id="minus" data-i="minus" title="Отдалить"></button><button id="zoom" title="Вернуть масштаб 100%">100%</button><button id="plus" data-i="plus" title="Приблизить"></button>
+    <i></i><button id="fit" data-i="focus" title="Показать цех целиком (Home)"></button>
+  </div>
+  <button id="mobileEdit" class="box" hidden><span></span><em data-i="edit"></em></button>
+  <div id="float" hidden></div>
+  <div id="toast" role="status" hidden></div>
+ </main>
+</section>
+<footer>
+ <button id="issues"><em data-i="check"></em><span>Нет пересечений</span></button>
+ <div id="hint"></div>
+ <div class="grow"></div><span id="xy">X  —　 Y  —</span><i></i><span id="size">≈ 51 × 13 м</span>
+</footer>
+<div id="menu" hidden></div>
+<dialog id="dialog"><div class="heading"><h2 id="modalTitle"></h2><button id="exit" data-i="close" title="Закрыть"></button></div><div id="content"></div></dialog>
+<div id="paper" hidden></div>
+<script type="application/octet-stream" id="model">%%%SHOP%%%</script>
+<script type="application/octet-stream" id="start"></script>
+<!--NOTICE-->
+<script>/*CODE*/</script>
+</body></html>
