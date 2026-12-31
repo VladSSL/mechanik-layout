@@ -12,7 +12,7 @@
  <div class="brand"><svg class="logo" viewBox="0 0 39 36" aria-hidden="true"><path fill="#2156ef" d="M1 32V9l7-4 11.5 7L31 5l7 4v23l-7-4.2V14l-11.5 7L8 14v13.8z"/><path fill="#143ba9" d="M11 19l8.5 5.2L28 19v8l-8.5 5L11 27z"/></svg><b>МЕХАНИК</b></div>
  <i></i>
  <button id="rename" title="Название проекта"><span id="projectName">Производство · 1 этаж</span><em data-i="pencil"></em></button>
- <div id="autosave" class="saveState"><em data-i="cloud"></em><span id="saved">Автосохранение</span></div>
+ <button id="autosave" class="saveState" title="Состояние проекта"><em data-i="cloud"></em><span id="saved" aria-live="polite">Автосохранение</span></button>
  <div class="grow"></div>
  <div class="history"><button id="undo" title="Отменить (Ctrl+Z)" data-i="undo"></button><button id="redo" title="Повторить (Ctrl+Y)" data-i="redo"></button></div>
  <button id="help" title="Как работать в редакторе" data-i="help"></button>
@@ -21,6 +21,7 @@
  <button id="open" title="Открыть проект JSON"><em data-i="folder"></em><span>Открыть</span></button>
  <button id="save" class="primary" title="Сохранить и передать проект"><em data-i="save"></em><span>Сохранить</span><em data-i="down"></em></button>
 </header>
+<section id="notice" hidden><em data-i="info"></em><span id="noticeText"></span><button id="noticeAction"></button><button id="dismiss" data-i="close" title="Скрыть сообщение"></button></section>
 <section id="work">
  <aside id="sidebar">
   <div id="catalog">
