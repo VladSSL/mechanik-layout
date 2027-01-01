@@ -214,3 +214,17 @@ dialog::backdrop{background:#16263c55;backdrop-filter:blur(2px)}#content p{font-
 #stage:not(.inside) #still{display:none}
 .mode button{transition:none}
 @container (max-width:337px){#stage #still{display:none}}
+
+/* Path and obstruction feedback in the layout editor */
+#routeToggle{gap:7px;min-width:34px;padding:0 9px}
+#routeToggle[aria-pressed=true]{background:#dcf4f2;color:#006f74}
+#blockedRoute{position:absolute;z-index:2;display:flex;align-items:center;gap:9px;top:76px;left:50%;transform:translateX(-50%);padding:10px 14px;width:max-content;max-width:calc(100% - 30px);color:#7a4212;border:1px solid #e9c594;background:#fff4df;font-size:13px;font-weight:550;border-radius:10px;box-shadow:var(--shadow);pointer-events:none}
+.inside[data-flight=blocked] #tour{opacity:.83}
+@container(max-width:830px){
+ #routeToggle{width:34px;padding:0}
+ #routeToggle span{display:none}
+}
+@container(max-width:525px){
+ #blockedRoute{font-size:12px;top:106px;padding:7px 10px}
+ #routeToggle{width:27px;min-width:27px}
+}

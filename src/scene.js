@@ -21,7 +21,7 @@ export function viewport(ui){
  let film,ready=false,plan=false,inside=true,grid=false,tags=false,insideTags=false,diagramTags=true,wall=0,tool='pointer',hover=null;
  let width=0,height=0,scale=1,span=56,sel=null,data=[],issues=new Map(),pending=0,dirty=true,base=56;
  let az=23,el=49,target=new V(),measure=[],temp=null,rects=[],handles=[],lastView=0;
- let pointer=null,pinch=null;const points=new Map();
+ let showRoute=true,pointer=null,pinch=null;const points=new Map();
  const walk=tour({redraw:queue,choices:ui.choices,enabled:()=>inside,blocked:()=>!!pointer||!ready});
  let cam=walk.camera,refine=0,wheeling=false;
  const inFront=p=>!inside||p.clone().applyMatrix4(cam.matrixWorldInverse).z<-.055;
@@ -99,7 +99,7 @@ export function viewport(ui){
   ready=false;$('three').disabled=$('walk').disabled=true;setMode(true);ui.toast('3D требует WebGL 2. Редактирование доступно на плане.',5600)
  }
  function setMode(value,interior=false){
-  if(!value&&!ready)return;
+  if(!value&&(!ready||interior&&!walk.available))return;
   abort();walk.stop();hover=null;rects=[];handles=[];measure=[];temp=null;
   plan=value;inside=interior;cam=inside?walk.camera:ortho;
   area.classList.toggle('inside',inside);$('gl').hidden=plan;
@@ -107,6 +107,9 @@ export function viewport(ui){
   $('three').classList.toggle('active',!plan&&!inside);$('plan').classList.toggle('active',plan);
   $('walk').classList.toggle('active',inside);
   $('walls').disabled=plan||inside;
+  $('walls').hidden=plan&&ready;
+  $('routeToggle').hidden=!plan||!ready;
+  $('view').disabled=inside&&ready&&!walk.route;
   $('fit').title=inside?'К началу цеха (Home)':'Показать цех целиком (Home)';
   $('zoom').title=inside?'Вернуть камеру на маршрут':'Вернуть масштаб 100%';
   if(inside)walk.resize(width/height);
@@ -124,6 +127,14 @@ export function viewport(ui){
    node.position.copy(v(d.x,d.y));
    mesh.userData.moved=clamp(node.position.distanceTo(anchor)*.47+Math.abs(Math.sin((d.a-angle)*rad/2)),0,1);
    node.updateMatrixWorld(true)
+  }
+  // Keep the camera still while dragging in perspective. Recalculate on
+  // release, or at most once per animation frame while editing the plan.
+  if(!pointer?.edit){
+   walk.updateRoute(data);
+   $('view').disabled=inside&&!walk.route;
+   $('walk').disabled=!walk.available;
+   if(inside&&!walk.available)setMode(true)
   }
   film.invalidate()
  }
@@ -176,6 +187,42 @@ export function viewport(ui){
   };
   dim(px(0,13000),px(51000,13000),'51 000');if(!vert||!sel)dim(px(51000,13000),px(51000,0),'13 000');
  }
+ function routeHeight(x,y){
+  const path=walk.route;
+  if(!plan||!showRoute||!path||tool!=='pointer')return '';
+  const [X,Y]=mm(x,y);
+  const tolerance=span/width*8;
+  let best=tolerance*tolerance,z=null;
+  for(let k=0;k<path.length;k+=15){
+   const r=(path[k]-X*.001)**2+(path[k+1]-Y*.001)**2;
+   if(r<best){best=r;z=path[k+2]}
+  }
+  return z===null?'':'Камера на высоте '+z.toFixed(2).replace('.',',')+' м'
+ }
+ function drawRoute(){
+  const path=walk.route;
+  if(!showRoute||!path)return;
+  const track=[];
+  for(let k=0;k<path.length;k+=15)track.push(px(path[k]*1000,path[k+1]*1000));
+  const color='#007e82';
+  c.save();c.lineCap='round';
+  poly(track,'#ffffffed',null,4.6,false);
+  poly(track,color,null,2.2,false);
+  let gap=0;
+  for(let j=1;j<track.length;j++){
+   const [x,y]=track[j],a=track[j-1],dx=x-a[0],dy=y-a[1];
+   gap+=Math.hypot(dx,dy);
+   if(gap<86||j>track.length-10)continue;
+   c.save();c.translate(x,y);c.rotate(Math.atan2(dy,dx));
+   const chevron=[[-4,-4],[1,0],[-4,4]];
+   poly(chevron,'white',null,5,false);poly(chevron,color,null,2.5,false);
+   c.restore();gap=0
+  }
+  circle(track[0],4.5,'white',color);
+  circle(track[track.length-1],4.5,color,'white');
+  circle(track[Math.round(walk.frame)],5.5,'#0b8c91','white');
+  c.restore()
+ }
  function labelPoint(d){
   const [x,y]=px(d.x,d.y,plan?0:d.h);
   return [x,y-(plan?0:14)]
@@ -208,6 +255,10 @@ export function viewport(ui){
      c.setLineDash([4,3]);poly(upper,color,null,1.25);pts.forEach((p,i)=>line(p,upper[i],color));c.setLineDash([])
     }
    }
+  }
+  if(plan&&ready){
+   if(pointer?.edit)walk.updateRoute(data);
+   drawRoute()
   }
   const ordered=[...data].sort((a,b)=>score(b)-score(a));
   function score(d){return +(sel?.id===d.id)*8+ +(hover===d.id)*4+ +issues.has(d.id)*2+ +!d.id.includes('.')}
@@ -282,7 +333,8 @@ export function viewport(ui){
   const h=tool==='pointer'?hit(x,y):null,d=h&&find(h),handle=tool==='pointer'&&corner(x,y);
   canvas.style.cursor=handle?'nwse-resize':tool==='measure'?'crosshair':d?d.locked?'pointer':'move':'grab';
   if(hover!==h){hover=h;ui.over(h);queue()}
-  floats(d&&!handle?'№ '+h+' · '+d.label+(d.locked?' · Закреплено':''):'',x,y);
+  const title=d&&!handle?'№ '+h+' · '+d.label+(d.locked?' · Закреплено':''):'';
+  floats([title,handle?'':routeHeight(x,y)].filter(Boolean).join(' · '),x,y);
   if(measure.length===1){temp=mm(x,y);queue()}
  }
  function corner(x,y){
@@ -296,7 +348,9 @@ export function viewport(ui){
   return {x:(x+X)/2,y:(y+Y)/2,l:Math.max(5,Math.hypot(X-x,Y-y))}
  }
  function abort(){
-  if(pointer?.edit)ui.finish(false);pointer=null;pinch=null;points.clear();floats('');queue(true)
+  const cancel=pointer?.edit;pointer=null;pinch=null;points.clear();
+  if(cancel)ui.finish(false);
+  floats('');queue(true)
  }
  canvas.oncontextmenu=e=>e.preventDefault();
  canvas.onpointerdown=e=>{
@@ -312,7 +366,9 @@ export function viewport(ui){
   canvas.focus({preventScroll:true});e.preventDefault();canvas.setPointerCapture(e.pointerId);
   cancelAnimationFrame(moveEvent);const [x,y]=coord(e);points.set(e.pointerId,[x,y]);floats('');
   if(points.size>1){
-   if(pointer?.edit)ui.finish(false);pointer=null;pinch=pinchData();return
+   const cancel=pointer?.edit;pointer=null;
+   if(cancel)ui.finish(false);
+   pinch=pinchData();return
   }
   const index=tool==='pointer'?corner(x,y)?.i:undefined;
   const d=index!=null?sel:tool==='pointer'&&find(hit(x,y));
@@ -394,6 +450,7 @@ export function viewport(ui){
  $('plus').onclick=()=>magnify(1.25);$('minus').onclick=()=>magnify(.8);
  $('fit').onclick=()=>frame(0);$('zoom').onclick=()=>inside?walk.reset():magnify(span/base);
  $('walk').onclick=()=>inside?walk.reset():setMode(false,true);$('three').onclick=()=>setMode(false);$('plan').onclick=()=>setMode(true);
+ $('routeToggle').onclick=()=>{$('routeToggle').setAttribute('aria-pressed',String(showRoute=!showRoute));queue()};
  $('grid').onclick=()=>{$('grid').setAttribute('aria-pressed',String(grid=!grid));queue(true)};
  $('ids').onclick=()=>{$('ids').setAttribute('aria-pressed',String(tags=!tags));if(inside)insideTags=tags;else diagramTags=tags;queue()};
  $('walls').onclick=()=>ui.choices($('walls'),wallModes,wall,i=>{wall=i;shade()});
@@ -416,7 +473,7 @@ export function viewport(ui){
   finally{queue(true)}
  }
  $('still').onclick=capture;
- return {focus,use,frame,abort,capture,get inside(){return inside&&ready},over(id){hover=id;queue()},busy:()=>!!pointer,
+ return {focus,use,frame,abort,capture,get inside(){return inside&&ready},over(id){hover=id;queue()},busy:()=>!!pointer||walk.playing,
   render(live,selected,problems,geometry=true){
    data=live;sel=selected;issues=problems;if(geometry)sync();queue(geometry)
   },

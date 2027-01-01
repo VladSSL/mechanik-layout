@@ -72,9 +72,11 @@
     <button id="still" data-i="image" title="Скачать кадр 2520 × 1080 без интерфейса"></button>
     <button id="ids" data-i="hash" title="Номера оборудования" aria-pressed="false"></button>
     <button id="grid" data-i="grid" title="Метровая сетка" aria-pressed="false"></button>
+    <button id="routeToggle" hidden aria-pressed="true" title="Показать или скрыть траекторию камеры"><em data-i="route"></em><span>Путь камеры</span></button>
     <button id="walls" data-i="wall" title="Отображение стен"></button>
     <i></i><button id="fullscreen" data-i="full" title="На весь экран"></button>
   </div>
+  <div id="blockedRoute" role="status" hidden><em data-i="warning"></em><span>Пролёт недоступен. Освободите проход между станками на плане.</span></div>
   <div id="tour" class="corner box">
     <button id="startTour" data-i="restart" title="В начало пролёта"></button>
     <button id="play" disabled title="Пролёт по расстановке"><em data-i="play"></em><span>Пролёт</span></button>

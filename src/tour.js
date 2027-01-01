@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {icon} from './icons.js';
+import {planFlight,parkingPose} from './route.js';
 
 const $=id=>document.getElementById(id),clamp=T.MathUtils.clamp;
 const stops=[0,61,109,158,191,227,268];
@@ -12,7 +13,7 @@ export function tour({redraw,enabled,choices,blocked}){
  const camera=new T.PerspectiveCamera(55,2,.035,140),eye=camera.position;
  const dir=new V(),right=new V(),aim=new V();
  const play=$('play'),range=$('track'),label=$('view').firstElementChild;
- let path=null,frame=0,playback=false,linked=true,dragging=false,focusZ=6;
+ let source=null,signature=null,path=null,park=null,frame=0,playback=false,linked=true,dragging=false,focusZ=6;
  let az=0,pitch=0,lens=.47,last=0,zone=0,aspect=2;
  const keys=new Set();
  function project(){
@@ -24,7 +25,7 @@ export function tour({redraw,enabled,choices,blocked}){
   right.set(Math.sin(az),0,Math.cos(az));
   if(enabled()){
    $('zoom').textContent=eye.y.toFixed(1).replace('.',',')+' м';
-   label.textContent=linked?zones[zone]:'Свободный вид';
+   label.textContent=linked&&path?zones[zone]:'Свободный вид';
    redraw(true)
   }
  }
@@ -41,11 +42,39 @@ export function tour({redraw,enabled,choices,blocked}){
   range.setAttribute('aria-valuetext',zones[zone]+', кадр '+(Math.round(frame)+1));
   project()
  }
+ function updateRoute(items){
+  if(!source)return;
+  const key=items.map(d=>[d.id,d.x,d.y,d.w,d.d,d.h,d.a].join(',')).join('|');
+  if(key===signature)return;
+  const previous=path;
+  signature=key;path=planFlight(source,items);
+  if(previous===source&&path===source)return;
+  pause();
+  for(const element of [play,range,$('startTour'),$('zones')])element.disabled=!path;
+  $('stage').dataset.flight=!path?'blocked':path===source?'original':'detour';
+  $('blockedRoute').hidden=!!path;
+  $('routeToggle').disabled=!path;
+  park=path?null:parkingPose(source,items,Math.round(frame));
+  if(!path){
+   play.title='Нет безопасного пролёта';
+   if(linked&&park){
+    // Do not leave the camera inside the machine that closed the aisle.
+    eye.set(park[0],park[2],-park[1]);
+    az=Math.atan2(park[10],park[9]);pitch=Math.asin(park[11]);
+    lens=park[12];focusZ=park[13];
+    project()
+   }
+  }else{
+   play.title=path===source?'Пролёт по расстановке':'Пролёт в обход оборудования';
+   if(linked)pose(frame)
+  }
+  redraw(true)
+ }
  function control(on){
   playback=on;
   if(on)last=performance.now();
   play.innerHTML=icon(on?'pause':'play')+'<span>'+(on?'Пауза':'Пролёт')+'</span>';
-  play.title=on?'Пауза':'Пролёт по расстановке';
+  play.title=on?'Пауза':path===source?'Пролёт по расстановке':'Пролёт в обход оборудования';
   play.setAttribute('aria-pressed',String(on));
   redraw(true)
  }
@@ -109,6 +138,7 @@ export function tour({redraw,enabled,choices,blocked}){
  });
  document.addEventListener('keyup',e=>{if(keys.delete(e.code))redraw(true)});
  play.onclick=()=>{
+  if(!path||blocked())return;
   if(playback){pause();return}
   if(!linked||frame>=299)pose(0);
   control(true);
@@ -118,12 +148,13 @@ export function tour({redraw,enabled,choices,blocked}){
  range.onlostpointercapture=range.onchange=()=>{dragging=false;redraw(true)};
  $('startTour').onclick=()=>jump(0);
  $('zones').onclick=()=>choices($('zones'),zones,linked?zone:-1,jump);
- return {camera,pose,focus,tick,pause,jump,
+ return {camera,pose,focus,tick,pause,jump,updateRoute,
+  get available(){return !!(path||park)},get route(){return path},get frame(){return frame},
   get playing(){return playback},get fast(){return playback||keys.size>0||dragging},
-  get settings(){return {frame,lens,tracked:linked,play:playback,focus:focusZ}},
-  setup(data){path=data;pose(frame);play.disabled=range.disabled=false},
+  get settings(){return {frame,lens,tracked:linked&&path===source,play:playback,focus:focusZ}},
+  setup(data){source=data},
   resize(r){aspect=r;project()},
-  menu(){choices($('view'),zones,linked?zone:-1,jump)},
+  menu(){if(path)choices($('view'),zones,linked?zone:-1,jump)},
   origin(){return {pos:eye.clone(),az,pitch}},
   pan(o,x,y){
    eye.copy(o.pos);eye.addScaledVector(right,-x*.008);eye.y+=y*.007;free()
