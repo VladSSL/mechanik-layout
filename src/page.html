@@ -55,23 +55,31 @@
    <div id="footDetail"><button class="wide" id="remove"><em data-i="trash"></em>Убрать из цеха</button></div>
   </div>
  </aside>
- <main id="stage">
+ <main id="stage" class="inside">
   <canvas id="gl"></canvas>
   <canvas id="overlay" tabindex="0" aria-label="Схема производства. Выберите станок на схеме или в списке."></canvas>
   <div id="loading"><span></span>Загружаю модель цеха…</div>
   <div class="corner lefttop">
     <button id="expand" class="box" data-i="panel" title="Оборудование и свойства"></button>
     <div class="box mode">
-      <button id="three" class="active" title="Объёмная модель"><em data-i="cube"></em>3D</button>
+      <button id="walk" class="active" title="Вид из цеха"><em data-i="camera"></em>Внутри</button>
+      <button id="three" title="Объёмная модель"><em data-i="cube"></em>3D</button>
       <button id="plan" title="План сверху"><em data-i="plan"></em>План</button>
     </div>
     <button class="box" id="view"><span>Весь цех</span><em data-i="down"></em></button>
   </div>
   <div class="corner righttop box">
-    <button id="ids" data-i="hash" title="Номера оборудования" aria-pressed="true"></button>
+    <button id="still" data-i="image" title="Скачать кадр 2520 × 1080 без интерфейса"></button>
+    <button id="ids" data-i="hash" title="Номера оборудования" aria-pressed="false"></button>
     <button id="grid" data-i="grid" title="Метровая сетка" aria-pressed="false"></button>
     <button id="walls" data-i="wall" title="Отображение стен"></button>
     <i></i><button id="fullscreen" data-i="full" title="На весь экран"></button>
+  </div>
+  <div id="tour" class="corner box">
+    <button id="startTour" data-i="restart" title="В начало пролёта"></button>
+    <button id="play" disabled title="Пролёт по расстановке"><em data-i="play"></em><span>Пролёт</span></button>
+    <input id="track" disabled type="range" value="0" min="0" max="299" step="1" aria-label="Камера вдоль цеха">
+    <button id="zones" title="Перейти к участку цеха"><b id="shotNum">001</b> / 300<em data-i="down"></em></button>
   </div>
   <div class="corner tools box">
     <button id="pointer" data-i="arrow" title="Выбор и перемещение (V)" class="active"></button>

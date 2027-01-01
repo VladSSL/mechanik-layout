@@ -1,5 +1,9 @@
 // Symbols use the toolbar's stroke and colour. Paths share a 24-unit grid.
 const paths = {
+  camera:'M3 6h12a2 2 0 012 2v8a2 2 0 01-2 2H3a1 1 0 01-1-1V7a1 1 0 011-1z M17 10l5-3v10l-5-3',
+  play:'M6 4l13 8-13 8z',
+  pause:'M8 5v14M16 5v14',
+  restart:'M5 5v14M19 5L8 12l11 7z',
   pencil: 'M4 15.8 16.4 3.4a2 2 0 0 1 2.8 0l1.4 1.4a2 2 0 0 1 0 2.8L8.2 20 3 21z M14.4 5.4l4.2 4.2',
   edit: 'M11 4H5a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2h13a2 2 0 0 0 2-2v-6 M9 12l9.5-9.5 3 3L12 15l-4 1z',
   cloud: 'M7 19a5 5 0 0 1-.9-9.92 6.5 6.5 0 0 1 12.8 1.5A4.25 4.25 0 0 1 18 19z M9 13l2 2 4-4',

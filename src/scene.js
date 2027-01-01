@@ -1,6 +1,6 @@
 import * as T from 'three';
-import {GLTFLoader} from 'three/examples/jsm/loaders/GLTFLoader.js';
-import {gunzipSync} from 'three/examples/jsm/libs/fflate.module.js';
+import {studio} from './film.js';
+import {tour} from './tour.js';
 import {shell,corners} from './constraints.js';
 
 const rad=Math.PI/180, V=T.Vector3,clamp=T.MathUtils.clamp;
@@ -13,50 +13,33 @@ const presets=[
  [44.05,6.5,1.7,19,52,20,19]
 ];
 const wallModes=['В разрезе','Без стен','Все стены'];
-const cam=new T.OrthographicCamera(-27,27,18,-18,.2,340);
+const ortho=new T.OrthographicCamera(-27,27,18,-18,.2,340);
 const v=(x,y,z=0)=>new V(x/1000,z/1000,-y/1000);
-function glass(scene){
- const renderer=new T.WebGLRenderer({canvas:$('gl'),powerPreference:'high-performance',antialias:true,alpha:true});
- const gl=renderer.getContext(),debug=gl.getExtension('WEBGL_debug_renderer_info');
- const software=debug&&/swiftshader|llvmpipe|software renderer/i.test(gl.getParameter(debug.UNMASKED_RENDERER_WEBGL));
- renderer.setPixelRatio(Math.min(software?1.25:2,devicePixelRatio));
- renderer.shadowMap.enabled=!software;
- renderer.shadowMap.type=T.PCFSoftShadowMap;
- renderer.shadowMap.autoUpdate=false;
- const key=new T.DirectionalLight(0xfff5e5,1.95);
- key.position.set(13,35,11);key.target.position.set(25,0,-6);
- key.castShadow=true;key.shadow.mapSize.set(4096,2048);
- Object.assign(key.shadow.camera,{left:-29,right:29,top:22,bottom:-22,near:1,far:84});
- key.shadow.camera.updateProjectionMatrix();key.shadow.normalBias=.022;key.shadow.bias=-.00012;
- const rim=new T.DirectionalLight(0xd8e9ff,1.18);rim.position.set(8,12,-10);
- scene.add(new T.HemisphereLight(0xf4f8ff,0xeadbca,1.91),key,key.target,rim);
- return {renderer,software};
-}
-function shadows(scene){
- const pad=document.createElement('canvas');pad.width=pad.height=256;
- const c=pad.getContext('2d');c.filter='blur(17px)';c.fillStyle='#101d31';c.fillRect(36,36,184,184);
- const map=new T.CanvasTexture(pad),plane=new T.PlaneGeometry(1,1);
- const sm=new T.MeshBasicMaterial({map,opacity:.3,transparent:true,depthWrite:false});
- const shadow=new T.Mesh(plane,sm.clone());shadow.material.opacity=.24;
- shadow.rotation.x=-Math.PI/2;shadow.position.set(25.8,-.56,-6.7);shadow.scale.set(71,20.5,1);scene.add(shadow);
- return ()=>{const o=new T.Mesh(plane,sm);o.rotation.x=-Math.PI/2;scene.add(o);return o};
-}
 export function viewport(ui){
  const area=$('stage'),canvas=$('overlay'),c=canvas.getContext('2d'),scene=new T.Scene();
- const parts=new Map(),objects=new Map(),pickables=[],idMap=new Map(),ray=new T.Raycaster();
- let renderer,software,ready=false,plan=false,grid=false,tags=true,wall=0,tool='pointer',hover=null;
+ let parts=new Map(),objects=new Map();const pickables=[],ray=new T.Raycaster();
+ let film,ready=false,plan=false,inside=true,grid=false,tags=false,insideTags=false,diagramTags=true,wall=0,tool='pointer',hover=null;
  let width=0,height=0,scale=1,span=56,sel=null,data=[],issues=new Map(),pending=0,dirty=true,base=56;
  let az=23,el=49,target=new V(),measure=[],temp=null,rects=[],handles=[],lastView=0;
  let pointer=null,pinch=null;const points=new Map();
+ const walk=tour({redraw:queue,choices:ui.choices,enabled:()=>inside,blocked:()=>!!pointer||!ready});
+ let cam=walk.camera,refine=0,wheeling=false;
+ const inFront=p=>!inside||p.clone().applyMatrix4(cam.matrixWorldInverse).z<-.055;
  const project=p=>{const u=p.project(cam);return [(1+u.x)*width/2,(1-u.y)*height/2]};
  const px=(x,y,z=0)=>project(v(x,y,z));
  function planeAt(x,y){
+  if(inside){
+   ray.setFromCamera({x:x*2/width-1,y:1-y*2/height},cam);
+   const r=ray.ray;
+   return r.at(Math.min(70,r.origin.y/Math.max(.0001,-r.direction.y)),new V())
+  }
   const p=new V(x*2/width-1,1-y*2/height,0).unproject(cam);
   const dir=cam.getWorldDirection(new V());
   return p.addScaledVector(dir,-p.y/dir.y)
  }
  const mm=(x,y)=>{const p=planeAt(x,y);return [p.x*1000,-p.z*1000]};
  function updateCam(){
+  if(inside){walk.resize(width/height);return}
   const a=az*rad,e=el*rad;
   cam.up.set(-Math.sin(a)*Math.sin(e),Math.cos(e),-Math.cos(a)*Math.sin(e));
   cam.position.copy(target).addScaledVector(new V(Math.sin(a)*Math.cos(e),Math.sin(e),Math.cos(a)*Math.cos(e)),85);
@@ -66,6 +49,7 @@ export function viewport(ui){
   $('zoom').textContent=Math.round(base/span*100)+'%';queue(true)
  }
  function frame(index=0){
+  if(inside){walk.resize(width/height);walk.jump(index);return}
   const [x,y,z,a,e,w,h]=presets[index];
   const tall=width/height<.86&&index===0;
   const factor=width/Math.max(height*.47,height-(width<760?170:144));
@@ -78,6 +62,7 @@ export function viewport(ui){
  }
  function focus(d){
   if(!d)return;
+  if(inside){walk.focus(d,data);return}
   target.copy(v(d.x,d.y,plan?0:d.h*.45));
   if(!plan){az=d.a+24;el=46}else az=0;
   span=clamp(Math.max(6,d.w/400,d.d/400,d.h/470)*Math.max(1,width/Math.max(height-125,height*.65)),3.5,base);
@@ -87,67 +72,60 @@ export function viewport(ui){
   const W=area.clientWidth,H=area.clientHeight;if(!W||!H||W===width&&H===height)return;
   const oldWidth=width,oldHeight=height;
   width=W;height=H;scale=Math.min(devicePixelRatio,2);
-  canvas.width=Math.round(W*scale);canvas.height=Math.round(H*scale);renderer?.setSize(W,H,false);
+  canvas.width=Math.round(W*scale);canvas.height=Math.round(H*scale);if(inside){walk.resize(W/H);return}
   if(!oldWidth||(lastView>=0&&Math.abs(span-base)<.01)||(oldWidth/oldHeight<.86)!==(W/H<.86))frame(Math.max(0,lastView));
   else updateCam()
  }
  function shade(){
-  for(const [key,o] of parts)o.visible=key==='Facade'?wall===2:['East','Rear','Utilities','Front'].includes(key)?wall!==1:true;
-  $('walls').title='Стены · '+wallModes[wall];if(renderer)renderer.shadowMap.needsUpdate=true;queue(true)
+  for(const [key,o] of parts){
+   o.visible=inside || (key==='Roof'?false:['Facade','Brick','Service'].includes(key)?wall===2:
+    ['East','Rear','Utilities','Front'].includes(key)?wall!==1:true)
+  }
+  $('walls').title='Стены · '+wallModes[wall];film?.invalidate();queue(true)
  }
  async function init(){
   try{
-   if(!$('gl').getContext('webgl2',{alpha:true,antialias:true,powerPreference:'high-performance'}))throw Error('WebGL2');
-   ({renderer,software}=glass(scene));
-   const bytes=gunzipSync(Uint8Array.from(atob($('model').textContent.trim()),s=>s.charCodeAt(0)));
-   const gltf=await new GLTFLoader().parseAsync(bytes.buffer,'');scene.add(gltf.scene);
-   const shadow=shadows(scene);
-   for(const node of gltf.scene.children){
-    const id=node.userData.position_id;
-    node.traverse(o=>{
-     if(!o.isMesh)return;
-     if(software){const m=o.material;o.material=new T.MeshLambertMaterial({color:m.color,emissive:m.emissive,side:T.FrontSide})}
-     o.castShadow=!node.name.startsWith('Floor');o.receiveShadow=true;
-     if(id){pickables.push(o);idMap.set(o,id)}
-    });
-    if(!id){parts.set(node.name.split(/[ _|]/)[0],node);continue}
-    // GLB nodes may have an off-centre pivot. Keep the true base at Z=0
-    // and resize around the centre of the local floor rectangle.
-    node.position.set(0,0,0);node.rotation.set(0,0,0);node.updateMatrixWorld(true);
-    const box=new T.Box3().setFromObject(node,true),dim=box.getSize(new V()),center=box.getCenter(new V());
-    center.y=box.min.y;
-    objects.set(id,{node,dim,center,shadow:shadow()});
-   }
+   film=await studio(scene,$('gl'));
+   parts=film.parts;objects=film.objects;
    if(objects.size!==ui.count)throw Error('Неполная модель');
-   ready=true;renderer.setSize(width,height,false);shade();sync();
+   for(const {mesh} of objects.values())pickables.push(mesh);
+   walk.setup(film.track);
+   ready=true;shade();sync();
    $('gl').addEventListener('webglcontextlost',e=>{e.preventDefault();fallback()})
   }catch(e){console.warn('Включён режим плана',e);fallback()}
   $('loading').hidden=true;document.body.dataset.ready=ready?'3d':'plan';queue(true)
  }
  function fallback(){
-  ready=false;$('three').disabled=true;setMode(true);ui.toast('3D требует WebGL 2. Редактирование доступно на плане.',5600)
+  ready=false;$('three').disabled=$('walk').disabled=true;setMode(true);ui.toast('3D требует WebGL 2. Редактирование доступно на плане.',5600)
  }
- function setMode(value){
+ function setMode(value,interior=false){
   if(!value&&!ready)return;
-  plan=value;$('gl').hidden=plan;
-  $('three').classList.toggle('active',!plan);$('plan').classList.toggle('active',plan);
-  $('walls').disabled=plan;
-  if(lastView<0&&sel)focus(sel);else frame(Math.max(lastView,0));
-  ui.hint(tool,plan)
+  abort();walk.stop();hover=null;rects=[];handles=[];measure=[];temp=null;
+  plan=value;inside=interior;cam=inside?walk.camera:ortho;
+  area.classList.toggle('inside',inside);$('gl').hidden=plan;
+  tags=inside?insideTags:diagramTags;$('ids').setAttribute('aria-pressed',String(tags));
+  $('three').classList.toggle('active',!plan&&!inside);$('plan').classList.toggle('active',plan);
+  $('walk').classList.toggle('active',inside);
+  $('walls').disabled=plan||inside;
+  $('fit').title=inside?'К началу цеха (Home)':'Показать цех целиком (Home)';
+  $('zoom').title=inside?'Вернуть камеру на маршрут':'Вернуть масштаб 100%';
+  if(inside)walk.resize(width/height);
+  else if(lastView<0&&sel)focus(sel);else frame(Math.max(lastView,0));
+  shade();ui.hint(tool,plan)
  }
  function sync(){
   if(!ready)return;
-  for(const {node,shadow} of objects.values())node.visible=shadow.visible=false;
+  for(const {node} of objects.values())node.visible=false;
   for(const d of data){
-   const {node,dim,center,shadow}=objects.get(d.id);
-   node.visible=shadow.visible=true;
-   node.scale.set(d.w/(1000*dim.x),d.h/(1000*dim.y),d.d/(1000*dim.z));node.rotation.y=d.a*rad;
-   node.position.copy(v(d.x,d.y)).sub(center.clone().multiply(node.scale).applyQuaternion(node.quaternion));
-   node.updateMatrixWorld(true);
-   shadow.position.copy(v(d.x,d.y,6));shadow.rotation.set(-Math.PI/2,d.a*rad,0,'YXZ');
-   shadow.scale.set((d.w/1000+.31)*1.36,(d.d/1000+.31)*1.36,1)
+   const {node,dim,mesh,angle,anchor}=objects.get(d.id);
+   node.visible=true;
+   node.scale.set(d.w/(1000*dim.x),d.h/(1000*dim.y),d.d/(1000*dim.z));
+   node.rotation.y=d.a*rad;
+   node.position.copy(v(d.x,d.y));
+   mesh.userData.moved=clamp(node.position.distanceTo(anchor)*.47+Math.abs(Math.sin((d.a-angle)*rad/2)),0,1);
+   node.updateMatrixWorld(true)
   }
-  renderer.shadowMap.needsUpdate=true
+  film.invalidate()
  }
  function queue(redraw=false){dirty||=redraw;if(!pending)pending=requestAnimationFrame(paint)}
  function poly(p,stroke,fill,lw=1,close=true){
@@ -202,14 +180,22 @@ export function viewport(ui){
   const [x,y]=px(d.x,d.y,plan?0:d.h);
   return [x,y-(plan?0:14)]
  }
- function paint(){
+ function paint(now){
   pending=0;
-  if(!plan&&ready&&dirty)renderer.render(scene,cam);dirty=false;
+  if(inside&&ready&&walk.fast)walk.tick(now);
+  if(!plan&&ready&&dirty){
+   try{
+    film.render(cam,width,height,{...walk.settings,inside,grid,fast:!!(pointer?.moved||pinch||wheeling||walk.fast)});
+   }catch(e){console.error(e);fallback()}
+  }
+  dirty=false;
   c.setTransform(scale,0,0,scale,0,0);c.clearRect(0,0,width,height);c.lineJoin='round';
-  rects=[];handles=[];if(plan||grid)drawFloor();
+  rects=[];handles=[];if(plan)drawFloor();
+  if(inside&&walk.playing)return;
   for(const d of data){
    const chosen=sel?.id===d.id,hot=hover===d.id,warning=issues.has(d.id);
    const color=warning?'#d64331':chosen||hot?'#2458e8':d.verified?'#078268':'#52687f';
+   if(inside&&(!chosen&&!hot||!corners(d).every(p=>inFront(v(...p)))))continue;
    const pts=corners(d).map(p=>px(...p));
    if(plan){
     poly(pts,color,warning?'#ffe0da':chosen||hot?'#d4e1ff':d.verified?'#d2ede8':'#e0e8f1',chosen?2.4:1.2);
@@ -227,7 +213,8 @@ export function viewport(ui){
   function score(d){return +(sel?.id===d.id)*8+ +(hover===d.id)*4+ +issues.has(d.id)*2+ +!d.id.includes('.')}
   for(const d of ordered){
    const chosen=d.id===sel?.id||d.id===hover, warning=issues.has(d.id);
-   if(!tags&&!chosen&&!warning)continue;
+   if(!tags&&!chosen&&(!warning||inside))continue;
+   if(!inFront(v(d.x,d.y,d.h)))continue;
    const [x,y]=labelPoint(d),tight=plan&&span/width>.039;
    const w=d.id.length>2?(tight?23:33):(tight?17:24),h=tight?15:19;
    if(x<0||x>width||y<0||y>height||rects.some(t=>Math.abs(x-t.x)<(w+t.w)/2+1&&Math.abs(y-t.y)<h+2))continue;
@@ -246,7 +233,7 @@ export function viewport(ui){
    for(const a of [p,q])circle(a,4,'#2458e8','#fff');
    badge(Math.round(Math.hypot(A[0]-B[0],A[1]-B[1])).toLocaleString('ru')+' мм',(p[0]+q[0])/2,(p[1]+q[1])/2-18,'white','#224ac3',88,25)
   }
-  if(height>440){
+  if(!inside&&height>440){
    const x=51,y=height-(width<565?108:60),p=px(0,0);
    for(const [arr,title,col] of [[px(1,0),'X','#c64235'],[px(0,1),'Y','#078267'],[px(0,0,1),'Z','#2458e8']]){
     const dx=(arr[0]-p[0])*span*1000/width,dy=(arr[1]-p[1])*span*1000/width;
@@ -261,8 +248,9 @@ export function viewport(ui){
   if(t)return t.id;
   if(!plan&&ready){
    ray.setFromCamera({x:x*2/width-1,y:1-y*2/height},cam);
-   const obj=ray.intersectObjects(pickables.filter(o=>objects.get(idMap.get(o)).node.visible),false)[0];
-   if(obj)return idMap.get(obj.object)
+   const obj=ray.intersectObjects(pickables.filter(o=>objects.get(o.name).node.visible),false)[0];
+   if(obj)return obj.object.name;
+   if(inside)return null
   }
   const [X,Y]=mm(x,y);
   for(const d of [sel,...data].filter(Boolean)){
@@ -272,6 +260,11 @@ export function viewport(ui){
   return null
  }
  function magnify(f,x=width/2,y=height/2){
+  if(inside){
+   wheeling=true;clearTimeout(refine);
+   refine=setTimeout(()=>{wheeling=false;queue(true)},175);
+   walk.travel(Math.log(f)*3.8);return
+  }
   const anchor=planeAt(x,y);span=clamp(span/f,1.5,base*2.5);updateCam();
   target.add(anchor.sub(planeAt(x,y)));updateCam()
  }
@@ -285,7 +278,7 @@ export function viewport(ui){
  };
  let moveEvent=0;
  function hoverEvent(x,y){
-  if(pointer)return;
+  if(pointer||inside&&walk.playing)return;
   const h=tool==='pointer'?hit(x,y):null,d=h&&find(h),handle=tool==='pointer'&&corner(x,y);
   canvas.style.cursor=handle?'nwse-resize':tool==='measure'?'crosshair':d?d.locked?'pointer':'move':'grab';
   if(hover!==h){hover=h;ui.over(h);queue()}
@@ -303,12 +296,19 @@ export function viewport(ui){
   return {x:(x+X)/2,y:(y+Y)/2,l:Math.max(5,Math.hypot(X-x,Y-y))}
  }
  function abort(){
-  if(pointer?.edit)ui.finish(false);pointer=null;pinch=null;points.clear();floats('');queue()
+  if(pointer?.edit)ui.finish(false);pointer=null;pinch=null;points.clear();floats('');queue(true)
  }
  canvas.oncontextmenu=e=>e.preventDefault();
  canvas.onpointerdown=e=>{
   if(!ready&&!plan)return;
   if(ui.hideDrawer())return;
+  if(inside){
+   walk.pause();
+   if(tool==='measure'){
+    const [x,y]=mm(...coord(e));
+    if(x<0||x>51000||y<0||y>13000||x<shell.stepX&&y>shell.stepY){ui.toast('Выберите точку на полу цеха');return}
+   }
+  }
   canvas.focus({preventScroll:true});e.preventDefault();canvas.setPointerCapture(e.pointerId);
   cancelAnimationFrame(moveEvent);const [x,y]=coord(e);points.set(e.pointerId,[x,y]);floats('');
   if(points.size>1){
@@ -317,16 +317,20 @@ export function viewport(ui){
   const index=tool==='pointer'?corner(x,y)?.i:undefined;
   const d=index!=null?sel:tool==='pointer'&&find(hit(x,y));
   const act=e.button===2||e.button===1||tool==='hand'||e.shiftKey?'pan':tool==='measure'?'measure':d?(index!=null?'resize':d.locked?'locked':'move'):plan?'pan':'orbit';
-  pointer={x,y,index,act,at:mm(x,y),az,el,id:d?.id,orig:d?{...d}:null,center:target.clone(),moved:false,edit:false,ptr:e.pointerId};
+  // Project the item's base plus pointer displacement onto the floor. A drag
+  // can begin on the roof of a cabinet, even when it is above eye level.
+  const origin=inside&&d?px(d.x,d.y):[x,y];
+  pointer={x,y,index,act,origin,view:walk.origin(),at:mm(...origin),az,el,id:d?.id,orig:d?{...d}:null,center:target.clone(),moved:false,edit:false,ptr:e.pointerId};
  };
  canvas.onpointermove=e=>{
   const [x,y]=coord(e);if(points.has(e.pointerId))points.set(e.pointerId,[x,y]);
   const at=mm(x,y);
-  $('xy').textContent='X '+Math.round(at[0])+'　Y '+Math.round(at[1])+' мм';
+  const onFloor=!inside||at[0]>=0&&at[0]<=51000&&at[1]>=0&&at[1]<=13000;
+  $('xy').textContent=onFloor?'X '+Math.round(at[0])+'　Y '+Math.round(at[1])+' мм':'X  —　 Y  —';
   if(pinch&&points.size>=2){
    const next=pinchData(),ref=planeAt(pinch.x,pinch.y);
    magnify(next.l/pinch.l,pinch.x,pinch.y);
-   target.add(ref.sub(planeAt(next.x,next.y)));pinch=next;updateCam();return
+   if(!inside)target.add(ref.sub(planeAt(next.x,next.y)));pinch=next;updateCam();return
   }
   const p=pointer;
   if(!p){
@@ -339,7 +343,8 @@ export function viewport(ui){
   if(p.act==='move'||p.act==='resize'){
    if(!p.edit){p.edit=true;ui.begin(p.id)}
    const d=p.orig,step=e.altKey?1:ui.step(),snap=n=>Math.round(n/step)*step;
-   const ox=at[0]-p.at[0],oy=at[1]-p.at[1];
+   const now=inside?mm(p.origin[0]+dx,p.origin[1]+dy):at;
+   const ox=now[0]-p.at[0],oy=now[1]-p.at[1];
    if(p.act==='resize'){
     const a=d.a*rad,sx=[-1,1,1,-1][p.index],sy=[-1,-1,1,1][p.index];
     const w=clamp(snap(d.w+sx*(ox*Math.cos(a)+oy*Math.sin(a))),1,51000);
@@ -351,7 +356,9 @@ export function viewport(ui){
     const X=clamp(snap(d.x+ox),0,51000),Y=clamp(snap(d.y+oy),0,13000);
     ui.drag({x:X,y:Y});floats('X '+X+'　Y '+Y+' мм',x,y)
    }
-  }else if(p.act==='pan'){
+  }else if(inside&&p.act==='pan')walk.pan(p.view,dx,dy);
+  else if(inside&&p.act==='orbit')walk.look(p.view,dx,dy);
+  else if(p.act==='pan'){
    target.copy(p.center).addScaledVector(new V().setFromMatrixColumn(cam.matrixWorld,0),-dx*span/width)
      .addScaledVector(new V().setFromMatrixColumn(cam.matrixWorld,1),dy*span/width);
    updateCam()
@@ -360,7 +367,7 @@ export function viewport(ui){
   }else if(p.act==='measure'){if(!measure.length||measure.length===2)measure=[p.at];temp=at;queue()}
  };
  canvas.onpointerup=e=>{
-  points.delete(e.pointerId);if(!points.size)pinch=null;
+  points.delete(e.pointerId);if(!points.size&&pinch){pinch=null;queue(true)}
   const p=pointer;if(!p||p.ptr!==e.pointerId)return;
   pointer=null;floats('');hover=null;ui.over(null);
   if(p.edit)ui.finish(true);
@@ -369,7 +376,7 @@ export function viewport(ui){
    ui.hint(tool,plan,measure.length)
   }else if(!p.moved&&tool==='pointer'&&e.button===0&&!e.shiftKey)ui.select(p.id||null);
   else if(p.act==='locked')ui.toast('Предмет закреплён. Снимите блокировку в его свойствах.');
-  queue()
+  queue(p.moved||!!pinch)
  };
  canvas.onpointercancel=abort;
  canvas.onlostpointercapture=e=>{if(points.has(e.pointerId))abort()};
@@ -385,19 +392,36 @@ export function viewport(ui){
  }
  for(const k of ['pointer','hand','measure'])$(k).onclick=()=>use(k);
  $('plus').onclick=()=>magnify(1.25);$('minus').onclick=()=>magnify(.8);
- $('fit').onclick=()=>frame(0);$('zoom').onclick=()=>magnify(span/base);
- $('three').onclick=()=>setMode(false);$('plan').onclick=()=>setMode(true);
- $('grid').onclick=()=>{$('grid').setAttribute('aria-pressed',String(grid=!grid));queue()};
- $('ids').onclick=()=>{$('ids').setAttribute('aria-pressed',String(tags=!tags));queue()};
+ $('fit').onclick=()=>frame(0);$('zoom').onclick=()=>inside?walk.reset():magnify(span/base);
+ $('walk').onclick=()=>inside?walk.reset():setMode(false,true);$('three').onclick=()=>setMode(false);$('plan').onclick=()=>setMode(true);
+ $('grid').onclick=()=>{$('grid').setAttribute('aria-pressed',String(grid=!grid));queue(true)};
+ $('ids').onclick=()=>{$('ids').setAttribute('aria-pressed',String(tags=!tags));if(inside)insideTags=tags;else diagramTags=tags;queue()};
  $('walls').onclick=()=>ui.choices($('walls'),wallModes,wall,i=>{wall=i;shade()});
- $('view').onclick=()=>ui.choices($('view'),ui.views,lastView,frame);
+ $('view').onclick=()=>inside?walk.menu():ui.choices($('view'),ui.views,lastView,frame);
  $('fullscreen').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}catch{ui.toast('Браузер не разрешил полноэкранный режим')}};
+ $('walls').disabled=true;
+ $('fit').title='К началу цеха (Home)';$('zoom').title='Вернуть камеру на маршрут';
  resize();new ResizeObserver(resize).observe(area);init();use('pointer');
- return {focus,use,frame,abort,over(id){hover=id;queue()},busy:()=>!!pointer,
+ async function capture(){
+  if(!inside||!ready)return;
+  walk.pause();
+  ui.toast('Готовлю снимок 2520 × 1080…',20000);
+  try{
+   const png=await film.capture(cam,walk.settings);
+   const a=document.createElement('a');a.href=URL.createObjectURL(png);
+   a.download='Mechanik_'+$('shotNum').textContent+'.png';a.click();
+   setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+   ui.toast('Снимок 2520 × 1080 готов')
+  }catch(e){ui.toast('Не удалось сохранить кадр. Проверьте поддержку WebGL 2.')}
+  finally{queue(true)}
+ }
+ $('still').onclick=capture;
+ return {focus,use,frame,abort,capture,get inside(){return inside&&ready},over(id){hover=id;queue()},busy:()=>!!pointer,
   render(live,selected,problems,geometry=true){
    data=live;sel=selected;issues=problems;if(geometry)sync();queue(geometry)
   },
-  reveal(d){
+  reveal(d,fromList=false){
+   if(inside&&(fromList||!inFront(v(d.x,d.y,d.h/2)))){focus(d);return}
    const [x,y]=px(d.x,d.y,plan?0:d.h/2);
    if(x<28||y<72||x>width-28||y>height-77)focus(d)
   }

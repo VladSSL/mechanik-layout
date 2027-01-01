@@ -20,3 +20,17 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 fflate (c) 2020 Arjun Barrett, distributed under the MIT license above.
+
+Poly Haven assets used in the workshop, CC0 1.0 Universal
+https://polyhaven.com/license
+https://polyhaven.com/a/aerodynamics_workshop
+https://polyhaven.com/a/concrete_floor_worn_001
+https://polyhaven.com/a/painted_brick
+https://polyhaven.com/a/blue_metal_plate
+https://polyhaven.com/a/plywood
+https://polyhaven.com/a/rubber_tiles
+https://polyhaven.com/a/rust_coarse_01
+https://polyhaven.com/a/combination_wrench
+https://polyhaven.com/a/adjustable_wrench
+https://polyhaven.com/a/metal_toolbox
+https://polyhaven.com/a/power_box_01
